@@ -1,7 +1,7 @@
-"""CIK lookup download, name normalisation, and roster reconciliation.
+"""Reconcile roster identities against SEC name-to-CIK lookup records.
 
-The roster CIK is not trusted. The fund *name* is. A bad CIK still resolves to a
-real EDGAR entity, so a match on the identifier alone is not evidence.
+Returns filer records and writes a CSV with given/corrected provenance.
+Preserves roster names and logs unresolved matches without choosing a new CIK.
 """
 
 from __future__ import annotations

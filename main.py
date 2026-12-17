@@ -1,16 +1,8 @@
 #!/usr/bin/env python3
-"""Run the whole pipeline: fetch from EDGAR, parse, write the dataset.
+"""Build the roster's 13F dataset and bonus outputs from EDGAR.
 
-    python main.py --user-agent "FirstName LastName netid@illinois.edu"
-
-This is how we run your submission, so it must work from a clean checkout with nothing
-in output/. Everything below is yours to rewrite — add modules, packages, classes,
-whatever fits. Only two things are fixed:
-
-  - this file is the entry point, and it accepts --user-agent
-  - it writes output/filings.parquet and output/holdings.parquet
-
-Start with docs/01-source.md. Check your output with `python verify.py`.
+Accepts --user-agent and an optional --output directory; writes XML and tables.
+Coordinates identity reconciliation, cached downloads, parsing, and serialization.
 """
 
 from __future__ import annotations

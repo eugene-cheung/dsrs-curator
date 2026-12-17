@@ -1,9 +1,7 @@
-"""Bonus 2: check 2026 Q2 holdings CUSIPs against SEC's official 13F list.
+"""Compare Q2 holding identifiers with the SEC's official 13F security list.
 
-The list is fixed-width 80-character lines. CUSIPs are nine characters at the
-start of the line; a `*` in column 10 is a marker, not part of the identifier.
-Older publications insert spaces (`037833 10 0`); we compact both sides before
-comparing so a formatting mismatch is not reported as a filer error.
+Reads Parquet and fixed-width list records; writes one CSV row per accession/CUSIP.
+Normalizes identifier formatting; list membership does not verify issuer identity.
 """
 
 from __future__ import annotations

@@ -1,5 +1,8 @@
 # AI Usage
 
+Documents AI assistance across the submitted implementation and demonstration.
+Provides an accountability record for review and the code walkthrough.
+
 Declare what you used and how. We are not scoring the amount — we are checking that
 you can account for your own work.
 
@@ -33,3 +36,13 @@ can defend it from the submissions JSON. I would not silently take `BAUPOST GROU
 I would put `other_manager` on the holdings schema as own-book vs included-manager instead
 of filtering it only in the agent and in Bonus 1. Combination reports will otherwise look
 like the platform owns every client lot.
+
+## After the submission deadline
+
+Claude Code (Opus) on 2026-10-14, directed by Eugene Cheung, for interview prep. It built
+the stage-by-stage trace UI in `demo/` (`trace.py`, `trace_ui.py`, `trace_ui.html`,
+`start_live.sh`), ran the agent live against a local `qwen3.5:9b` for the first time, and
+checked answers against independently computed values from the Parquet files. The fixes
+that followed are rows 17–24 in `ASSUMPTIONS.md`, with tests in `tests/test_agent.py`,
+`tests/test_agent_shapes.py` and `tests/test_trace_ui.py`. None of this is in the graded
+commit `c5987df`.

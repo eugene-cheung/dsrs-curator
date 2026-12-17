@@ -1,4 +1,8 @@
-"""EDGAR client: User-Agent, rate limit, cache, submissions, archive download."""
+"""Discover and download in-scope SEC filings through a cached HTTP client.
+
+Converts submissions metadata into FilingRef records and combined filing XML.
+Requires a contact User-Agent; rate-limits requests and retries transient failures.
+"""
 
 from __future__ import annotations
 

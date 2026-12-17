@@ -1,0 +1,41 @@
+{
+  "Which manager held the largest Apple position in 2026 Q2?": {
+    "intent": "rank", "metric": "value", "issuers": ["Apple"],
+    "quarters": ["2026Q2"], "put_call": "COMMON", "limit": 1
+  },
+  "Which manager added the most Nvidia shares between 2026 Q1 and 2026 Q2?": {
+    "intent": "delta", "metric": "shares", "issuers": ["Nvidia"], "put_call": "COMMON",
+    "compare_from": "2026Q1", "compare_to": "2026Q2", "require_both": "no"
+  },
+  "How many distinct issuers did Renaissance Technologies LLC report in 2026 Q2?": {
+    "intent": "aggregate", "metric": "count", "managers": ["Renaissance Technologies LLC"],
+    "quarters": ["2026Q2"], "put_call": "COMMON"
+  },
+  "What was the total reported value of Citadel Advisors LLC's holdings in 2026 Q1?": {
+    "intent": "aggregate", "metric": "value", "managers": ["Citadel Advisors LLC"],
+    "quarters": ["2026Q1"], "put_call": "COMMON"
+  },
+  "Which managers in the roster filed a 13F-NT instead of a 13F-HR for 2026 Q2?": {
+    "intent": "lookup", "metric": "name", "form_type": "13F-NT",
+    "quarters": ["2026Q2"], "put_call": "ANY"
+  },
+  "Did Pershing Square Capital Management report any Microsoft holdings directly in 2026 Q2?": {
+    "intent": "exists", "metric": "value", "managers": ["Pershing Square Capital Management"],
+    "issuers": ["Microsoft"], "quarters": ["2026Q2"], "put_call": "COMMON"
+  },
+  "Which manager reported the most call options in 2026 Q2?": {
+    "intent": "rank", "metric": "count", "quarters": ["2026Q2"], "put_call": "CALL", "limit": 1
+  },
+  "What was Third Point LLC's largest position by value in 2026 Q1, and what was it?": {
+    "intent": "lookup", "metric": "value", "managers": ["Third Point LLC"],
+    "quarters": ["2026Q1"], "put_call": "COMMON"
+  },
+  "Which manager held Tesla in both 2026 Q1 and 2026 Q2, and did the position grow or shrink?": {
+    "intent": "delta", "metric": "shares", "issuers": ["Tesla"], "put_call": "COMMON",
+    "compare_from": "2026Q1", "compare_to": "2026Q2", "require_both": "yes"
+  },
+  "What was the average portfolio value across all managers in 2026 Q3?": {
+    "intent": "unsupported", "metric": "value", "put_call": "ANY",
+    "reason": "2026 Q3 is not in the dataset"
+  }
+}

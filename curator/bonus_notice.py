@@ -1,12 +1,7 @@
-"""Bonus 1: recover a notice-filer's holdings from the parent's information table.
+"""Attribute parent-filing rows to notice filers through manager references.
 
-A 13F-NT does not link to the parent accession. The cover names the parent CIK;
-we then take that CIK's in-scope 13F-HR for the same report period.
-
-Rows whose `other_manager` list includes the notice filer's sequence belong to
-that manager (possibly jointly). Rows with no sequence, or a list that omits
-them, are the parent's book or another affiliate — not what the researcher asked
-for.
+Follows notice CIK references and writes holdings with attributed_to_cik.
+Selects rows containing the matched manager sequence; attribution may be joint.
 """
 
 from __future__ import annotations

@@ -1,4 +1,8 @@
-"""LLM → flat query-plan JSON. Prompts live here; data does not."""
+"""Translate a researcher question into a structured query-plan proposal.
+
+Sends the question and roster names in one schema-guided model call.
+Returns parsed JSON for validation; holding rows are excluded from the prompt.
+"""
 
 from __future__ import annotations
 
@@ -38,7 +42,9 @@ PLAN_SCHEMA: dict[str, Any] = {
         "require_both": {"type": "string", "enum": ["yes", "no"]},
         "reason": {"type": "string"},
     },
-    "required": ["intent", "metric", "put_call"],
+    # Lists are required: when optional, models skip them and an empty list
+    # means "every manager / every issuer" to the executor.
+    "required": ["intent", "metric", "managers", "issuers", "quarters", "put_call"],
 }
 
 SYSTEM = """You translate a researcher's question about 13F holdings into a query plan.
@@ -49,7 +55,8 @@ Dataset scope: only 2026Q1 and 2026Q2, twenty roster managers. Anything else →
 intents:
 - rank: who/which manager is first by a metric (largest position, most calls, added the most).
 - aggregate: a single number over a filtered set (how many, total value, average).
-- delta: Q1→Q2 change. Use compare_from/compare_to. "added the most" is rank-by-delta (require_both=no).
+- delta: Q1→Q2 change. Use compare_from/compare_to. "added the most" / "increased the most" is intent=delta (not rank), require_both=no.
+  "cut" / "reduced" / "sold" / "decreased" the most is intent=delta with order=asc (most negative change first).
 - lookup: identity list or "largest position and what was it" (issuer name + value).
 - exists: yes/no (did X hold Y directly).
 - unsupported: cannot be answered from this dataset.
@@ -62,13 +69,16 @@ Defaults a researcher would assume:
 - "distinct issuers" → metric=count, aggregate.
 - "call options" → put_call=CALL, metric=count unless they ask for value.
 - "which managers filed a 13F-NT" → lookup, metric=name, form_type=13F-NT.
-- "held in both quarters" / grow or shrink → delta, require_both=yes.
-- Rank questions about size return a number (metric=value or shares), not the manager name.
+- "held in both quarters" / grow or shrink → delta, require_both=yes, metric=shares.
+- "Which manager held the largest/most X" (one winner) → rank, metric=value or shares, limit=1. The answer is that number; its filing names the manager.
+- "Top N" / "which N managers" → rank, limit=N. The answer is the manager names in rank order.
 - "largest position ... and what was it" → lookup, metric=value (executor returns [issuer, dollars]).
 
 put_call: COMMON | CALL | PUT | OPTION (any option) | ANY.
-quarters: only 2026Q1 and/or 2026Q2. If the question names any other period, unsupported.
-managers / issuers: copy the names from the question (Apple, Nvidia, Renaissance). Do not invent CUSIPs.
+quarters: the quarters the question names, only 2026Q1 and/or 2026Q2. If the question names any other period, unsupported.
+managers: every roster manager the question names (Citadel, Third Point, Renaissance). [] only when it names none.
+issuers: every company the question names (Apple, Nvidia, Tesla). [] only when it names none. A manager is never an issuer.
+Copy names from the question. Do not invent CUSIPs.
 limit: 1 for "the" winner, higher only when the question asks for a list.
 """
 

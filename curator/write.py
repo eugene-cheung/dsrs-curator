@@ -1,4 +1,8 @@
-"""Write filings/holdings Parquet with an explicit Arrow schema. No pandas."""
+"""Serialize filing, holding, and attributed rows with explicit Arrow schemas.
+
+Accepts row dictionaries and writes Snappy-compressed Parquet files.
+Preserves input row order and schema types, including strings for identifiers.
+"""
 
 from __future__ import annotations
 

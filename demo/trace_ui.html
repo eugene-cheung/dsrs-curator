@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Trace</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --panel: #ffffff; --ink: #1c1c1a; --muted: #6b6b66; --line: #e4e3df;
+    --code: #f1f0ec; --accent: #2f5bd3;
+    --pass: #1f7a4d; --pass-bg: #e3f3ea; --stop: #a4441b; --stop-bg: #fbe9df;
+    --warn: #8a6100; --warn-bg: #fbf0d2; --error: #b3261e; --error-bg: #fbe2e0;
+    --skip: #6b6b66; --skip-bg: #ecebe7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #151514; --panel: #1e1e1c; --ink: #ecebe6; --muted: #9a9993; --line: #33332f;
+      --code: #262623; --accent: #7d9df0;
+      --pass: #6fd29d; --pass-bg: #1d3328; --stop: #f0a07a; --stop-bg: #3a2519;
+      --warn: #e8c35a; --warn-bg: #362d14; --error: #f28b82; --error-bg: #3b1d1b;
+      --skip: #9a9993; --skip-bg: #2a2a27;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 20px; margin: 0; }
+  header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+  .sub { color: var(--muted); font-size: 13px; }
+  code, pre, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+  pre { background: var(--code); border-radius: 6px; padding: 10px 12px; overflow: auto; max-height: 360px; margin: 6px 0; white-space: pre-wrap; word-break: break-word; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  form .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
+  input[type=text], select, textarea { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
+  #q { width: 100%; font-size: 15px; }
+  #examples { flex: 1; min-width: 200px; max-width: 100%; }
+  textarea { width: 100%; min-height: 150px; font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg label { padding: 7px 12px; cursor: pointer; border-right: 1px solid var(--line); user-select: none; }
+  .seg label:last-child { border-right: 0; }
+  .seg input { display: none; }
+  .seg input:checked + span { color: var(--accent); font-weight: 600; }
+  button { font: inherit; border: 0; border-radius: 6px; padding: 8px 16px; background: var(--accent); color: #fff; cursor: pointer; font-weight: 600; }
+  button:disabled { opacity: .5; cursor: progress; }
+  button.ghost { background: transparent; color: var(--accent); border: 1px solid var(--line); padding: 4px 10px; font-weight: 500; font-size: 12.5px; }
+  #manual { display: none; margin-top: 10px; }
+  #result { margin-top: 16px; display: none; }
+  #stale { display: none; margin: 16px 0 0; }
+  .stale { opacity: .4; transition: opacity .15s; }
+  #plan-for { display: none; }
+  .answer { font-size: 22px; font-weight: 650; word-break: break-word; }
+  .answer.null { color: var(--stop); }
+  .sources { margin-top: 10px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+  .meta { display: flex; gap: 16px; flex-wrap: wrap; color: var(--muted); font-size: 13px; margin-top: 6px; }
+  .steps { margin-top: 16px; display: flex; flex-direction: column; gap: 10px; }
+  details.step { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+  details.step > summary { list-style: none; cursor: pointer; padding: 12px 14px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  details.step > summary::-webkit-details-marker { display: none; }
+  .num { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--code); font-size: 12px; font-weight: 600; flex: none; }
+  .title { font-weight: 600; }
+  .gist { color: var(--muted); flex: 1; min-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ms { color: var(--muted); font-size: 12px; }
+  .pill { font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 99px; text-transform: uppercase; letter-spacing: .03em; }
+  .pass { color: var(--pass); background: var(--pass-bg); }
+  .stop { color: var(--stop); background: var(--stop-bg); }
+  .warn { color: var(--warn); background: var(--warn-bg); }
+  .error { color: var(--error); background: var(--error-bg); }
+  .skip { color: var(--skip); background: var(--skip-bg); }
+  details.step.unreached { opacity: .55; }
+  .body { padding: 0 14px 14px 48px; }
+  .body h4 { margin: 12px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .note { padding: 8px 10px; border-radius: 6px; margin: 8px 0; }
+  table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+  th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  .scroll { overflow-x: auto; max-height: 360px; }
+  td.num-cell { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.defaulted td:first-child::after { content: " default"; color: var(--warn); font-size: 11px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chip { background: var(--code); border-radius: 4px; padding: 1px 6px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+  ul.checks { list-style: none; padding: 0; margin: 4px 0; }
+  ul.checks li::before { content: "✓ "; color: var(--pass); font-weight: 700; }
+  ul.checks li.bad::before { content: "✗ "; color: var(--stop); }
+  a { color: var(--accent); }
+  @media (max-width: 600px) { .body { padding-left: 14px; } .gist { white-space: normal; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Agent trace</h1>
+      <div class="sub">One question through agents/answer.py, stage by stage.</div>
+    </div>
+    <div class="sub mono" id="env"></div>
+  </header>
+
+  <form class="panel" id="form">
+    <input type="text" id="q" placeholder="Ask a question about 2026 Q1/Q2 13F holdings…" autocomplete="off">
+    <div class="row">
+      <select id="examples"><option value="">Example questions…</option></select>
+      <div class="seg" id="modes"></div>
+      <button type="submit" id="run">Run</button>
+    </div>
+    <div id="manual">
+      <div class="sub">The model is skipped: <strong>this plan decides the answer</strong>, and the question only goes through the pre-checks. Picking an example loads its reference plan.</div>
+      <div class="note warn" id="plan-for"></div>
+      <textarea id="plan" spellcheck="false"></textarea>
+    </div>
+  </form>
+
+  <div class="note warn" id="stale">Inputs changed since this run. Press Run (⌘↵) to update.</div>
+  <section id="result" class="panel"></section>
+  <section class="steps" id="steps"></section>
+</main>
+
+<script>
+const STEPS = [
+  ["precheck", "Pre-checks", "answer.py — regex gates before any model call"],
+  ["plan", "LLM → query plan", "plan.py — one schema-guided completion"],
+  ["validate", "Validate plan", "validate.py — whitelist every field"],
+  ["resolve", "Resolve names", "resolve.py — names → manager CIKs and issuer CUSIPs"],
+  ["execute", "Execute over Parquet", "execute.py — fixed Python per intent"],
+  ["postcheck", "Post-check & sources", "answer.py — shape, unit, accession guard"],
+];
+const PLAN_TEMPLATE = {
+  intent: "rank", metric: "value", managers: [], issuers: ["Apple"],
+  quarters: ["2026Q2"], put_call: "COMMON", form_type: "ANY", order: "desc", limit: 1
+};
+
+// Filing text is third-party input: every value goes in via textContent, never innerHTML.
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v);
+  }
+  for (const kid of kids.flat(Infinity)) {
+    if (kid == null || kid === false) continue;
+    el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  }
+  return el;
+}
+const $ = (id) => document.getElementById(id);
+const fmt = (v) => typeof v === "number" ? v.toLocaleString() : v;
+const json = (v) => h("pre", {}, JSON.stringify(v, null, 2));
+const section = (label, ...kids) => [h("h4", {}, label), ...kids];
+
+function table(rows, cols, numeric = []) {
+  if (!rows.length) return h("div", { class: "sub" }, "none");
+  return h("div", { class: "scroll" }, h("table", {},
+    h("thead", {}, h("tr", {}, cols.map(c => h("th", {}, c)))),
+    h("tbody", {}, rows.map(r => h("tr", {}, cols.map(c =>
+      h("td", { class: numeric.includes(c) ? "num-cell" : "" }, r[c] == null ? "" : fmt(r[c]))))))));
+}
+
+function kv(obj, defaulted = []) {
+  return h("table", {}, h("tbody", {}, Object.entries(obj).map(([k, v]) =>
+    h("tr", { class: defaulted.includes(k) ? "defaulted" : "" },
+      h("td", { class: "mono" }, k),
+      h("td", { class: "mono" }, Array.isArray(v) ? (v.length ? v.join(", ") : "[]") : String(v))))));
+}
+
+function usePlan(raw) {
+  setMode("manual");
+  $("plan").value = JSON.stringify(raw, null, 2);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+// One renderer per stage: returns [gist, body nodes].
+const RENDER = {
+  precheck(d) {
+    const failed = (d.checks || []).find(c => !c.ok);
+    return [failed ? d.reason : "all gates passed",
+      [h("ul", { class: "checks" }, (d.checks || []).map(c => h("li", { class: c.ok ? "" : "bad" }, c.name)))]];
+  },
+  plan(d) {
+    const u = d.usage;
+    const gist = d.llm?.mode === "manual" ? "manual plan — no model call"
+      : u ? `${u.calls} call${u.calls === 1 ? "" : "s"} · ${fmt(u.prompt_tokens)} in / ${fmt(u.completion_tokens)} out tokens` : "";
+    const msgs = (d.messages || []).map(m => [h("div", { class: "sub" }, m.role), h("pre", {}, m.content)]);
+    return [gist, [
+      section("Model", h("div", { class: "mono" },
+        `${d.llm?.mode} · ${d.llm?.model}${d.llm?.endpoint ? " · " + d.llm.endpoint : ""}`)),
+      d.llm?.mode === "mock" ? h("div", { class: "note warn" },
+        "Mock mode returns a canned {answer:null} that isn't a plan, so validation will reject it. Use Live or Manual plan to see the rest.") : null,
+      msgs.length ? section("Prompt sent", h("details", {}, h("summary", {}, `${msgs.length} messages · max_tokens ${d.max_tokens}`), msgs)) : null,
+      d.schema ? section("Guided JSON schema", h("details", {}, h("summary", {}, "PLAN_SCHEMA"), json(d.schema))) : null,
+      section("Model output (raw)", json(d.raw)),
+      d.raw && typeof d.raw === "object" ? h("button", { class: "ghost", type: "button", onclick: () => usePlan(d.raw) }, "Edit this plan in Manual mode") : null,
+      section(`Roster given to the model (${(d.roster || []).length})`, h("div", { class: "chips" }, (d.roster || []).map(n => h("span", { class: "chip" }, n)))),
+    ]];
+  },
+  validate(d) {
+    if (!d.plan) return [d.reason || "rejected", [section("Raw plan", json(d.raw))]];
+    return [`intent=${d.plan.intent} · metric=${d.plan.metric} · ${d.plan.quarters.join("+")}`, [
+      section("Validated Plan (defaults marked)", kv(d.plan, d.defaulted || [])),
+    ]];
+  },
+  resolve(d) {
+    const parts = [];
+    const m = d.all_managers ? "all managers" : (d.managers || []).map(x => `${x.query} → ${x.matches.length}`).join(", ");
+    const i = (d.issuers || []).map(x => `${x.query} → ${(x.cusips || []).length} CUSIP(s)`).join(", ");
+    parts.push(section("Managers", d.all_managers ? h("div", { class: "sub" }, "No manager named — every roster CIK is in scope.")
+      : table((d.managers || []).flatMap(x => x.matches.length
+          ? x.matches.map(mm => ({ query: x.query, cik: mm.cik, fund_name: mm.fund_name }))
+          : [{ query: x.query, cik: "—", fund_name: "no unique match" }]), ["query", "cik", "fund_name"])));
+    parts.push(section("Issuers", (d.issuers || []).length ? (d.issuers || []).map(x => h("div", {},
+      h("div", { class: "sub" }, `“${x.query}” → ${(x.cusips || []).length} CUSIP(s) [${(x.cusips || []).join(", ")}], filed under ${x.count} name(s)${x.count > x.names.length ? ` (first ${x.names.length})` : ""}`),
+      h("div", { class: "chips" }, x.names.map(n => h("span", { class: "chip" }, n)))))
+      : h("div", { class: "sub" }, "No issuer filter.")));
+    return [[m, i].filter(Boolean).join(" · "), parts];
+  },
+  execute(d) {
+    const r = d.result || {};
+    return [`${d.intent} · ${fmt(d.rows_matched ?? 0)} holdings rows passed the filters`, [
+      section("Executor result", json(r)),
+      section(`Holdings rows matching the plan (${fmt(d.rows_matched ?? 0)}${d.rows_matched > (d.sample || []).length ? `, first ${(d.sample || []).length}` : ""})`,
+        table(d.sample || [], ["fund_name", "report_quarter", "name_of_issuer", "title_of_class", "value", "ssh_prnamt", "ssh_prnamt_type", "put_call", "other_manager", "accession_number"], ["value", "ssh_prnamt"])),
+      h("div", { class: "sub" }, "Rows shown use the plan's quarters together; delta and cover-total intents slice or use filing totals inside the executor."),
+    ]];
+  },
+  postcheck(d) {
+    const srcs = d.sources || [];
+    return [`${srcs.length} source(s)${(d.dropped_sources || []).length ? ` · ${d.dropped_sources.length} dropped` : ""}`, [
+      section("Sources", srcs.length ? h("div", { class: "scroll" }, h("table", {},
+        h("thead", {}, h("tr", {}, ["accession", "fund", "form", "quarter", "filed"].map(c => h("th", {}, c)))),
+        h("tbody", {}, srcs.map(s => h("tr", {},
+          h("td", { class: "mono" }, s.url ? h("a", { href: s.url, target: "_blank", rel: "noopener" }, s.accession_number) : s.accession_number),
+          h("td", {}, s.fund_name || ""), h("td", {}, s.form_type || ""),
+          h("td", {}, s.report_quarter || ""), h("td", {}, s.filing_date || "")))))) : h("div", { class: "sub" }, "none")),
+      (d.dropped_sources || []).length ? section("Dropped (not dashed accessions)", json(d.dropped_sources)) : null,
+    ]];
+  },
+};
+
+function sourceLinks(sources) {
+  if (!sources.length) return null;
+  const shown = sources.slice(0, 6);
+  return h("div", { class: "sources" },
+    shown.map(s => h("div", {},
+      s.url ? h("a", { href: s.url, target: "_blank", rel: "noopener", class: "mono" }, s.accession_number)
+            : h("span", { class: "mono" }, s.accession_number),
+      h("span", { class: "sub" }, ` ${s.fund_name || ""} · ${s.form_type || ""} · ${s.report_quarter || ""}`))),
+    sources.length > shown.length ? h("div", { class: "sub" }, `+${sources.length - shown.length} more in step 6`) : null);
+}
+
+function renderResult(data, elapsed) {
+  const f = data.final;
+  const isNull = f.answer === null;
+  const plan = data.steps.find(s => s.key === "plan");
+  const u = plan?.detail?.usage;
+  const box = $("result");
+  box.replaceChildren(
+    h("div", { class: "sub" }, `${data.question} · ${data.mode === "manual" ? "manual plan" : data.mode}`),
+    h("div", { class: "sub" }, isNull ? `Null — stopped at ${data.stopped_at || "end"}` : "Answer"),
+    h("div", { class: "answer" + (isNull ? " null" : "") },
+      isNull ? (data.reason || "no answer") : (Array.isArray(f.answer) ? f.answer.map(fmt).join(" · ") : fmt(f.answer))),
+    h("div", { class: "meta" },
+      h("span", {}, `unit ${f.unit}`),
+      h("span", {}, `${f.sources.length} source(s)`),
+      u ? h("span", {}, `${u.calls} LLM call${u.calls === 1 ? "" : "s"} · ${fmt(u.prompt_tokens + u.completion_tokens)} tokens`) : null,
+      h("span", {}, elapsed < 1000 ? `${Math.round(elapsed)} ms round trip` : `${(elapsed / 1000).toFixed(2)} s round trip`)),
+    sourceLinks(data.steps.find(s => s.key === "postcheck")?.detail?.sources || []),
+    h("details", {}, h("summary", { class: "sub" }, "stdout JSON"), json(f)));
+  box.style.display = "block";
+}
+
+function renderSteps(data) {
+  const byKey = Object.fromEntries(data.steps.map(s => [s.key, s]));
+  $("steps").replaceChildren(...STEPS.map(([key, title, where], i) => {
+    const s = byKey[key];
+    if (!s) return h("details", { class: "step unreached" }, h("summary", {},
+      h("span", { class: "num" }, i + 1), h("span", { class: "title" }, title),
+      h("span", { class: "pill skip" }, "not reached"), h("span", { class: "gist" }, where)));
+    let gist = "", body = [];
+    try { [gist, body] = RENDER[key](s.detail || {}); } catch (e) { gist = "render error: " + e.message; }
+    const open = s.status !== "pass" || key === "execute";
+    return h("details", { class: "step", ...(open ? { open: "" } : {}) },
+      h("summary", {},
+        h("span", { class: "num" }, i + 1), h("span", { class: "title" }, title),
+        h("span", { class: "pill " + s.status }, s.status),
+        h("span", { class: "gist" }, gist || where),
+        h("span", { class: "ms" }, `${s.ms} ms`)),
+      h("div", { class: "body" },
+        h("div", { class: "sub" }, where),
+        s.detail?.error ? h("div", { class: "note error" }, s.detail.error) : null,
+        s.detail?.reason && key !== "precheck" ? h("div", { class: "note " + (s.status === "warn" ? "warn" : "stop") }, s.detail.reason) : null,
+        body,
+        s.log ? section("stderr", h("pre", {}, s.log)) : null));
+  }));
+}
+
+const EXAMPLES = {};   // question → reference plan
+let planFor = null;    // question the plan editor was loaded for (null = starter template)
+let lastInputs = null; // inputs of the run currently on screen
+
+function setMode(mode) {
+  const input = document.querySelector(`input[name=mode][value=${mode}]`);
+  if (input) input.checked = true;
+  $("manual").style.display = mode === "manual" ? "block" : "none";
+  refresh();
+}
+const mode = () => document.querySelector("input[name=mode]:checked")?.value || "mock";
+const inputs = () => JSON.stringify([$("q").value.trim(), mode(), mode() === "manual" ? $("plan").value : ""]);
+
+function loadPlan(question) {
+  $("plan").value = JSON.stringify(EXAMPLES[question], null, 2);
+  planFor = question;
+}
+
+// Keep the plan hint and the stale marker in step with the inputs.
+function refresh() {
+  const q = $("q").value.trim();
+  if (EXAMPLES[q] && planFor !== q) loadPlan(q);
+  const hint = $("plan-for");
+  if (mode() === "manual" && planFor !== q) {
+    hint.textContent = planFor
+      ? `This plan was written for "${planFor}", not the question above. Pick an example, edit the plan to match, or switch to Live LLM.`
+      : "This is a starter plan, not one for your question. Edit it to match, or switch to Live LLM.";
+    hint.style.display = "block";
+  } else {
+    hint.style.display = "none";
+  }
+  const stale = lastInputs !== null && inputs() !== lastInputs;
+  $("stale").style.display = stale ? "block" : "none";
+  $("result").classList.toggle("stale", stale);
+  $("steps").classList.toggle("stale", stale);
+}
+
+async function run(ev) {
+  ev?.preventDefault();
+  const question = $("q").value.trim();
+  const body = { question, mode: mode() };
+  if (body.mode === "manual") {
+    try { body.plan = JSON.parse($("plan").value); }
+    catch (e) { alert("Plan is not valid JSON: " + e.message); return; }
+  }
+  $("run").disabled = true; $("run").textContent = "Running…";
+  const t0 = performance.now();
+  try {
+    const res = await fetch("/api/trace", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || res.statusText);
+    lastInputs = JSON.stringify([question, body.mode, body.mode === "manual" ? $("plan").value : ""]);
+    renderResult({ ...data, question, mode: body.mode }, performance.now() - t0);
+    renderSteps(data);
+    refresh();
+  } catch (e) {
+    $("result").replaceChildren(h("div", { class: "note error" }, "Request failed: " + e.message));
+    $("result").style.display = "block";
+  } finally {
+    $("run").disabled = false; $("run").textContent = "Run";
+  }
+}
+
+async function init() {
+  const info = await (await fetch("/api/info")).json();
+  $("env").textContent = info.endpoint ? `.env: ${info.default_mode} · ${info.model} · ${info.endpoint}` : `.env: ${info.default_mode}`;
+  const labels = { mock: "Mock", live: "Live LLM", manual: "Manual plan" };
+  $("modes").replaceChildren(...info.modes.map(m => h("label", {},
+    h("input", { type: "radio", name: "mode", value: m, onchange: () => setMode(m) }), h("span", {}, labels[m] || m))));
+  info.examples.forEach(({ question, plan }) => {
+    if (plan) EXAMPLES[question] = plan;
+    $("examples").append(h("option", { value: question }, question));
+  });
+  $("examples").addEventListener("change", e => { if (e.target.value) { $("q").value = e.target.value; refresh(); } });
+  $("q").addEventListener("input", () => { $("examples").value = EXAMPLES[$("q").value.trim()] ? $("q").value.trim() : ""; refresh(); });
+  $("plan").addEventListener("input", refresh);
+  $("plan").value = JSON.stringify(PLAN_TEMPLATE, null, 2);
+  // Mock replies are never a plan, so with a mock .env start where something can run.
+  const start = info.default_mode === "mock" ? "manual" : info.default_mode;
+  setMode(info.modes.includes(start) ? start : "manual");
+  $("form").addEventListener("submit", run);
+  document.addEventListener("keydown", e => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") run(e); });
+}
+init();
+</script>
+</body>
+</html>

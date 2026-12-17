@@ -1,4 +1,8 @@
-"""Question in, {answer, unit, sources} out. Orchestration only."""
+"""Orchestrate question planning, validation, and execution over local data.
+
+Returns {answer, unit, sources}; caught failures return a null answer.
+The CLI writes JSON to stdout and diagnostics to stderr.
+"""
 
 from __future__ import annotations
 
@@ -10,8 +14,8 @@ from typing import Any
 
 from agents.execute import execute
 from agents.plan import propose_plan
-from agents.resolve import roster_names
-from agents.validate import validate_plan
+from agents.resolve import roster_from_filings, roster_names
+from agents.validate import match_question, validate_plan
 
 OUTPUT = Path(__file__).resolve().parents[1] / "output"
 FILINGS = OUTPUT / "filings.parquet"
@@ -69,14 +73,30 @@ def _answer(question: str, output_dir: Path) -> dict[str, Any]:
     plan = validate_plan(raw)
     if plan is None:
         return _null("no executable plan")
+    # An empty manager/issuer list means "all" to the executor. Never run that
+    # when the question named someone the plan dropped.
+    plan = match_question(question, plan, list(roster_from_filings(str(filings_path))))
+    if plan is None:
+        return _null("no executable plan")
 
-    result = execute(plan, output_dir)
+    return finalize(execute(plan, output_dir))
+
+
+def finalize(result: Any) -> dict[str, Any]:
+    """Hold the executor's result to the output contract (agents/llm.py ANSWER_SCHEMA)."""
     if not isinstance(result, dict) or set(result) < {"answer", "unit", "sources"}:
         return _null("executor returned a bad shape")
     if result["unit"] not in VALID_UNITS:
         return _null(f"bad unit {result['unit']!r}")
     if not isinstance(result["sources"], list):
         return _null("sources must be a list")
+    result = dict(result)
+    # The contract allows a flat list of numbers and strings. Rows like
+    # [[fund, "grew", 5], [fund, "shrunk", -3]] are flattened in order.
+    answer = result["answer"]
+    if isinstance(answer, list) and any(isinstance(x, list) for x in answer):
+        print("answer flattened: contract lists hold numbers and strings only", file=sys.stderr)
+        result["answer"] = [y for x in answer for y in (x if isinstance(x, list) else [x])]
     # Sources must be dashed accessions. Drop anything else rather than crash.
     dashed = []
     for src in result["sources"]:

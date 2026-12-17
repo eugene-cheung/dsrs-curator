@@ -1,8 +1,7 @@
-"""Resolve roster managers and free-text issuers.
+"""Match question names to roster managers and filed issuer names.
 
-Filers type issuer names. The question says 'Apple'. Those are not the same
-string. Matching is conservative: mega-cap aliases plus token overlap with a
-residue whitelist so APPLE HOSPITALITY does not count as Apple.
+Returns manager CIKs or issuer matches using normalization and explicit aliases.
+Applies token restrictions to distinguish names such as Apple and Apple Hospitality.
 """
 
 from __future__ import annotations
@@ -33,6 +32,13 @@ ISSUER_ALIASES: dict[str, frozenset[str]] = {
     "BERKSHIRE": frozenset({"BERKSHIRE", "BRK"}),
 }
 
+# Words after the first token of an aliased issuer's legal name, keyed by that
+# first token. META PLATFORMS and BERKSHIRE HATHAWAY match; BERKSHIRE HILLS does not.
+_ALIAS_NAME_WORDS: dict[str, frozenset[str]] = {
+    "META": frozenset({"PLATFORMS"}),
+    "BERKSHIRE": frozenset({"HATHAWAY"}),
+}
+
 # After the issuer's first token matches an alias, leftover tokens must be
 # share-class residue. HOSPITALITY / REIT / BANK fail this and do not match.
 _RESIDUE_OK = frozenset(
@@ -61,6 +67,7 @@ _RESIDUE_OK = frozenset(
         "PFD",
         "ADR",
         "ADRS",
+        "SHARES",
     }
 )
 
@@ -78,12 +85,17 @@ _ISSUER_SUFFIXES = frozenset(
         "COMPANY",
         "CLASS",
         "COM",
+        # State of incorporation and reorganisation markers: "INC DEL", "INC NEW".
+        "DEL",
+        "NEW",
     }
 )
 
 
 def normalize_issuer(name: str) -> str:
     s = name.upper()
+    # Tudor-style listing tag: "Apple Inc - US", "Berkshire Hathaway Inc - US Class B".
+    s = re.sub(r"\s-\s*US\b", " ", s)
     s = re.sub(r"\([^)]*\)", " ", s)
     s = re.sub(r"\bCL\s+[A-Z]\b", " ", s)
     s = re.sub(r"\bCLASS\s+[A-Z]\b", " ", s)
@@ -116,12 +128,13 @@ def issuer_matches(query: str, name_of_issuer: str) -> bool:
     family = _alias_family(query)
     n_tokens = n.split()
     if family and n_tokens[0] in family:
-        return all(tok in _RESIDUE_OK or tok in family for tok in n_tokens[1:])
+        allowed = _RESIDUE_OK | _ISSUER_SUFFIXES | family | _ALIAS_NAME_WORDS.get(n_tokens[0], frozenset())
+        return all(tok in allowed for tok in n_tokens[1:])
     q_tokens = set(q.split())
     n_set = set(n_tokens)
     if q_tokens <= n_set and n_tokens[0] == q.split()[0]:
         extra = n_set - q_tokens
-        return extra <= _RESIDUE_OK
+        return extra <= _RESIDUE_OK | _ISSUER_SUFFIXES | {"THE"}
     return False
 
 
@@ -139,6 +152,25 @@ def resolve_issuers(queries: list[str], names: list[str]) -> list[str]:
                 hit.setdefault(name, None)
                 break
     return list(hit.keys())
+
+
+def issuer_cusips(queries: list[str] | tuple[str, ...], rows: list[dict]) -> frozenset[str]:
+    """CUSIPs carried by the holdings rows whose filed name matches a query.
+
+    Names decide which securities the question means; filtering on these CUSIPs
+    then keeps every row of those securities, whatever the filer typed. A
+    near-miss name (APPLE HOSPITALITY REIT) never matches, so its CUSIP is
+    never pulled in.
+    """
+    by_name: dict[str, bool] = {}
+    cusips: set[str] = set()
+    for row in rows:
+        name = row["name_of_issuer"]
+        if name not in by_name:
+            by_name[name] = any(issuer_matches(q, name) for q in queries)
+        if by_name[name] and row.get("cusip"):
+            cusips.add(row["cusip"])
+    return frozenset(cusips)
 
 
 @lru_cache(maxsize=4)

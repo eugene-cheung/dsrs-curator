@@ -1,5 +1,8 @@
 # Assumptions
 
+Records interpretation choices, supporting filing evidence, and known limitations.
+Use alongside the code and source filings; assumptions are not independent validation.
+
 Where the specification was ambiguous, or where you asked a question and kept working
 rather than waiting on an answer, record the call you made and why.
 
@@ -34,7 +37,7 @@ Cover namespace in this slice is `http://www.sec.gov/edgar/thirteenffiler`. Comb
 
 | # | What was unclear | What you assumed | Why |
 |---|---|---|---|
-| 7 | What “largest Apple position” returns | The **dollar value** of the winning manager’s own common-stock Apple lots (`put_call` null), not the manager’s name. | The contract example is a USD number. Sources name the filing. |
+| 7 | What “largest Apple position” returns | The **dollar value** of the winning manager’s own common-stock Apple lots (`put_call` null), not the manager’s name. A list question returns names (row 21). | The contract example is a USD number. Sources name the filing. |
 | 8 | Options vs common | “Position” / “held” / “largest” uses `put_call` null. Calls/puts only when the question says so. | Filers leave the element off for ordinary stock and type `Call`/`Put` when it is an option. |
 | 9 | Shares | `ssh_prnamt_type == SH` only. PRN is never added in. | Shares and principal dollars are different units. |
 | 10 | Combination reports | When the question names an **issuer**, ignore `other_manager` lots (except `0` / null). Those rows belong to someone on the cover list. “Total reported value” and “most call options” use the whole information table / cover total. | AQR’s Apple book is $5.0B including sequence 1–13 and $4.75B on its own lots. Mixing them in a “who held Apple” ranking credits the platform for its clients. |
@@ -43,9 +46,24 @@ Cover namespace in this slice is `http://www.sec.gov/edgar/thirteenffiler`. Comb
 | 13 | 2026 Q3 / hostile input | `null` before the model runs. Guided JSON cannot emit `2026Q3`, so a plan-only check would answer from Q1/Q2. | Honest null beats a confident wrong number. |
 | 14 | Distinct issuers | Count distinct `name_of_issuer` as filed (after common-stock filter), not CUSIPs. | The question asked for issuers, not securities. |
 | 15 | Total reported value | Cover `table_value_total`, not a recomputed sum of holdings. | “Reported” is what they declared. |
-| 16 | `agent_usage.json` | Written under `LLM_MODE=mock` (0 tokens). Re-run `python -m agents.usage_run` against a live endpoint before the video if one is available. | Frozen `llm.py` does not charge the budget in mock. |
+| 16 | `agent_usage.json` | Submitted under `LLM_MODE=mock` (0 tokens). Regenerated after the deadline against a local `qwen3.5:9b` (`.env.demo`): 9 calls, 7,635 prompt + 1,656 completion tokens for the 10 examples; the Q3 question stops before the model. Gemma 4 31B will tokenize differently. | Frozen `llm.py` does not charge the budget in mock. |
+| 17 | Baupost `value` units | **Flagged, not rescaled.** `value` and `table_value_total` are stored as Baupost filed them. | Baupost (1061768) filed both quarters in **thousands**: `table_value_total` 5,115,380 (Q1) and 5,415,853 (Q2); Amazon 649,543 for 3,118,754 shares, about $0.21 a share against $208.27 in every other Q1 filing. The schema and the course docs say in-scope filings are whole dollars, and a rescaled number would not appear in the cited accession, so we keep it as filed. Effect: any value ranking, total or cross-manager average that includes Baupost understates it about 1000×. As filed, Baupost never wins a value ranking. Rescaled, it would be the largest holder of WESCO (Q1) and of Elevance Health and Restaurant Brands (Q2), and the average reported value across HR filers would rise by about $0.26B (Q1) and $0.29B (Q2). |
+| 18 | Issuer spellings | A named issuer resolves to the **CUSIPs** its matched names carry, then every row with one of those CUSIPs counts. | Filers type names freely. Tudor files `Apple Inc - US`, `Meta Platforms Inc - US`; most others file `META PLATFORMS INC`, `BERKSHIRE HATHAWAY INC DEL`. Only names that pass the rule below choose a CUSIP, so a near-miss name such as `APPLE HOSPITALITY REIT` never adds its own CUSIP. For Apple, Amazon, Meta, Microsoft, Tesla and Nvidia, name matching and CUSIP matching now select the same rows. |
 
-Issuer aliases (question → first token on the filing): Apple/AAPL, Nvidia/NVDA, Microsoft/MSFT, Tesla/TSLA, plus Amazon, Alphabet/Google, Meta/Facebook, Netflix, Berkshire. `APPLE HOSPITALITY REIT` does not match Apple.
+### Added after the 2026-08-24 submission
+
+Found by running the agent live (local `qwen3.5:9b` via Ollama, 37 questions plus repeats) and tracing each stage in `demo/trace_ui.py`. The submitted agent had only been run in mock mode.
+
+| # | What was unclear | What you assumed | Why |
+|---|---|---|---|
+| 19 | A plan that drops a name | `managers`, `issuers` and `quarters` are required in the plan schema, and `validate.match_question` checks the plan against the question: a manager, known issuer or quarter the question names but the plan dropped (or invented) → `null`. | With those fields optional, the live model left them out in 37 of 37 plans, and an empty list means "everyone" to the executor. "Largest Apple position" returned AQR's whole $286.8B book. |
+| 20 | Shapes the executor cannot answer | Percent / share-of questions, "how many managers filed", and "what did X hold" for a non-roster X return `null`. "Cut / reduced / sold the most" forces `order=asc`. | Each one otherwise came back as a confident number of the wrong kind (dollars for a percent, issuer counts for a manager count, the biggest increase for "cut the most"). |
+| 21 | Rank: one winner vs a list | One winner ("which manager held the largest X") returns the number, as in row 7. "Top N" / "which N managers" returns the N manager names in rank order, and N is read from the question. | A list of bare numbers does not say which manager each belongs to, and the question asked who. |
+| 22 | Total vs average across managers | Summed over the managers in scope unless the question says average / mean, which divides by the number of HR filings (or, for a named issuer, by the managers holding it). | The submitted executor averaged whenever no manager was named, so "total value across all managers" returned the average. |
+| 23 | "Largest position" | One security: the common lots of one CUSIP, answered with its filed issuer name and dollar value. | Grouping by issuer name added every `ISHARES TR` ETF into one $14.4B "position" for Citadel; its largest single ETF is $13.2B. Runs of spaces in the filed name are collapsed (`ISHARES  TR` → `ISHARES TR`). |
+| 24 | Nested answers | A result such as `[[fund, "grew", n], …]` is flattened to `[fund, "grew", n, …]`. | `ANSWER_SCHEMA` lists hold numbers and strings only. |
+
+Issuer aliases (question → first token on the filing): Apple/AAPL, Nvidia/NVDA, Microsoft/MSFT, Tesla/TSLA, plus Amazon, Alphabet/Google, Meta/Facebook, Netflix, Berkshire. Other words left in the name must be share-class or legal-form residue (`COM`, `CL A`, `INC`, `DEL`, …), or the issuer's own name words (`PLATFORMS` for Meta, `HATHAWAY` for Berkshire). A trailing ` - US` listing tag is dropped. `APPLE HOSPITALITY REIT` does not match Apple, and `BERKSHIRE HILLS BANCORP` does not match Berkshire.
 
 ## Bonus 1 — Notice attribution
 

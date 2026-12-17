@@ -1,4 +1,8 @@
-"""Deterministic Python over parquet. The model never reaches this with raw text."""
+"""Execute validated query plans against local filing and holding Parquet files.
+
+Returns computed answers, units, and supporting filing accessions.
+Uses fixed Python operations; reads the dataset without modifying it.
+"""
 
 from __future__ import annotations
 
@@ -9,7 +13,7 @@ from typing import Any
 
 import pyarrow.parquet as pq
 
-from agents.resolve import issuer_matches, resolve_managers
+from agents.resolve import issuer_cusips, issuer_matches, resolve_managers
 from agents.validate import Plan
 
 HR_FORMS = frozenset({"13F-HR", "13F-HR/A"})
@@ -71,7 +75,12 @@ def _manager_ciks(plan: Plan, filings: list[dict[str, Any]]) -> list[str] | None
     return ciks
 
 
-def _holding_ok(row: dict[str, Any], plan: Plan, ciks: list[str]) -> bool:
+def _holding_ok(
+    row: dict[str, Any],
+    plan: Plan,
+    ciks: list[str],
+    cusips: frozenset[str] | None = None,
+) -> bool:
     if row["cik"] not in ciks:
         return False
     if row["report_quarter"] not in plan.quarters:
@@ -97,8 +106,13 @@ def _holding_ok(row: dict[str, Any], plan: Plan, ciks: list[str]) -> bool:
         return False
     if plan.metric == "shares" and ssh != "SH":
         return False
-    if plan.issuers and not any(issuer_matches(q, row["name_of_issuer"]) for q in plan.issuers):
-        return False
+    # Named issuers: by resolved CUSIP when the caller has one, else by filed name.
+    if plan.issuers:
+        if cusips is not None:
+            if row.get("cusip") not in cusips:
+                return False
+        elif not any(issuer_matches(q, row["name_of_issuer"]) for q in plan.issuers):
+            return False
     # Named-issuer questions: the filing manager's own lots, not otherManager
     # sequence rows (those belong to someone on the cover list). "Reported"
     # questions with no issuer still use the whole information table.
@@ -178,17 +192,19 @@ def execute(plan: Plan, output_dir: Path) -> dict[str, Any]:
     if ciks is None:
         print("no unique manager match", file=__import__("sys").stderr)
         return _null()
+    # Named issuers resolve to CUSIPs once, so every filer's spelling of them counts.
+    cusips = issuer_cusips(plan.issuers, holdings) if plan.issuers else None
 
     if plan.intent == "exists":
-        return _exec_exists(plan, filings, holdings, ciks)
+        return _exec_exists(plan, filings, holdings, ciks, cusips)
     if plan.intent == "lookup":
-        return _exec_lookup(plan, filings, holdings, ciks)
+        return _exec_lookup(plan, filings, holdings, ciks, cusips)
     if plan.intent == "aggregate":
-        return _exec_aggregate(plan, filings, holdings, ciks)
+        return _exec_aggregate(plan, filings, holdings, ciks, cusips)
     if plan.intent == "rank":
-        return _exec_rank(plan, filings, holdings, ciks)
+        return _exec_rank(plan, filings, holdings, ciks, cusips)
     if plan.intent == "delta":
-        return _exec_delta(plan, filings, holdings, ciks)
+        return _exec_delta(plan, filings, holdings, ciks, cusips)
     return _null()
 
 
@@ -212,6 +228,7 @@ def _exec_exists(
     filings: list[dict[str, Any]],
     holdings: list[dict[str, Any]],
     ciks: list[str],
+    cusips: frozenset[str] | None = None,
 ) -> dict[str, Any]:
     # NT for the asked quarter ⇒ no, with that notice as the source.
     scoped = _filings_for(filings, ciks, plan.quarters, "ANY")
@@ -223,7 +240,7 @@ def _exec_exists(
             "unit": "NONE",
             "sources": _accessions(nt),
         }
-    rows = [r for r in holdings if _holding_ok(r, plan, ciks)]
+    rows = [r for r in holdings if _holding_ok(r, plan, ciks, cusips)]
     sources = _accessions(rows) or _accessions(hr)
     return {
         "answer": "yes" if rows else "no",
@@ -237,6 +254,7 @@ def _exec_lookup(
     filings: list[dict[str, Any]],
     holdings: list[dict[str, Any]],
     ciks: list[str],
+    cusips: frozenset[str] | None = None,
 ) -> dict[str, Any]:
     if plan.form_type == "13F-NT" or plan.metric == "name" and plan.form_type != "ANY":
         rows = _filings_for(filings, ciks, plan.quarters, plan.form_type)
@@ -251,32 +269,44 @@ def _exec_lookup(
             "sources": _accessions(rows),
         }
 
-    rows = [r for r in holdings if _holding_ok(r, plan, ciks)]
+    # A numeric lookup ("how many Apple shares", "what was the Apple position worth")
+    # is the aggregate of the matching rows; a fund name never answers it.
+    if plan.metric == "percent":
+        return _null()
+    if plan.metric in {"shares", "count"} or (plan.metric == "value" and plan.issuers):
+        return _exec_aggregate(plan, filings, holdings, ciks, cusips)
+
+    rows = [r for r in holdings if _holding_ok(r, plan, ciks, cusips)]
     if not rows:
         return _null()
-    # Largest position: one issuer (sum common rows of that issuer) for the manager.
+    # Largest position: one security (sum the common lots of one CUSIP) for the
+    # manager. Grouping by issuer name would add every "ISHARES TR" ETF together.
     if plan.managers and plan.metric in {"value", "name"}:
-        by_issuer: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        by_cusip: dict[str, list[dict[str, Any]]] = defaultdict(list)
         for row in rows:
-            by_issuer[row["name_of_issuer"]].append(row)
+            by_cusip[row.get("cusip") or row["name_of_issuer"]].append(row)
         ranked = []
-        for issuer, chunk in by_issuer.items():
+        for cusip, chunk in by_cusip.items():
             ranked.append(
                 (
                     _score(chunk, "value"),
                     chunk[0]["cik"],
-                    issuer,
+                    cusip,
+                    " ".join(chunk[0]["name_of_issuer"].split()),  # filed padding, not part of the name
                     _accessions(chunk),
                 )
             )
         ranked.sort(key=lambda t: (-t[0], t[1], t[2]))
         top = ranked[0]
         return {
-            "answer": [top[2], top[0]],
+            "answer": [top[3], top[0]],
             "unit": "USD",
-            "sources": top[3],
+            "sources": top[4],
         }
 
+    # Value with no manager and no issuer names no position to look up.
+    if plan.metric != "name":
+        return _null()
     names = sorted({r["fund_name"] for r in rows})
     return {
         "answer": names if len(names) != 1 else names[0],
@@ -290,9 +320,10 @@ def _exec_aggregate(
     filings: list[dict[str, Any]],
     holdings: list[dict[str, Any]],
     ciks: list[str],
+    cusips: frozenset[str] | None = None,
 ) -> dict[str, Any]:
     # Cover totals: "reported value" is table_value_total, not a recomputed sum.
-    # Named manager → that filer's declared total. No manager → average across HR.
+    # Summed over the managers in scope; averaged only when the question says average.
     if plan.metric == "value" and not plan.issuers:
         scoped = [
             f
@@ -302,13 +333,13 @@ def _exec_aggregate(
         if not scoped:
             return _null()
         total = int(sum(int(f["table_value_total"]) for f in scoped))
-        if not plan.managers and len(scoped) > 1:
+        if plan.average and len(scoped) > 1:
             avg = total / len(scoped)
             answer: int | float = int(avg) if avg == int(avg) else round(avg, 2)
             return {"answer": answer, "unit": "USD", "sources": _accessions(scoped)}
         return {"answer": total, "unit": "USD", "sources": _accessions(scoped)}
 
-    rows = [r for r in holdings if _holding_ok(r, plan, ciks)]
+    rows = [r for r in holdings if _holding_ok(r, plan, ciks, cusips)]
     if plan.metric == "count" and not plan.issuers:
         # Distinct issuers as filed-normalized names, common positions already filtered.
         issuers = sorted({r["name_of_issuer"] for r in rows})
@@ -319,6 +350,17 @@ def _exec_aggregate(
         }
     if not rows:
         return _null()
+    if plan.average and plan.metric in {"value", "shares"}:
+        # Average per manager that holds it, not per holdings row.
+        groups = [g for g in _groups_by_manager(rows, plan.metric) if g.score]
+        if not groups:
+            return _null()
+        avg = sum(g.score for g in groups) / len(groups)
+        return {
+            "answer": int(avg) if avg == int(avg) else round(avg, 2),
+            "unit": _unit(plan.metric),
+            "sources": _accessions(rows),
+        }
     return {
         "answer": _score(rows, plan.metric),
         "unit": _unit(plan.metric),
@@ -331,25 +373,26 @@ def _exec_rank(
     filings: list[dict[str, Any]],
     holdings: list[dict[str, Any]],
     ciks: list[str],
+    cusips: frozenset[str] | None = None,
 ) -> dict[str, Any]:
     # Rankings are holdings. NT managers contribute no rows and do not win.
-    rows = [r for r in holdings if _holding_ok(r, plan, ciks)]
+    rows = [r for r in holdings if _holding_ok(r, plan, ciks, cusips)]
     groups = _groups_by_manager(rows, plan.metric)
     groups = [g for g in groups if g.score != 0 or plan.metric == "count"]
     if not groups:
         return _null()
     ranked = _sort_groups(groups, plan.order)
     winners = ranked[: plan.limit]
-    if plan.metric == "name":
+    # One winner answers with its number, as in the contract example; the source
+    # names the filer. A list question ("top 3", "which three managers") asks who,
+    # and bare numbers would not say which manager each belongs to.
+    if plan.metric == "name" or len(winners) > 1:
         answer: Any = [g.fund_name for g in winners]
         if len(answer) == 1:
             answer = answer[0]
         unit = "NAME"
     else:
-        if len(winners) == 1:
-            answer = winners[0].score
-        else:
-            answer = [g.score for g in winners]
+        answer = winners[0].score
         unit = _unit(plan.metric)
     sources: list[str] = []
     seen: dict[str, None] = {}
@@ -375,6 +418,7 @@ def _exec_delta(
     filings: list[dict[str, Any]],
     holdings: list[dict[str, Any]],
     ciks: list[str],
+    cusips: frozenset[str] | None = None,
 ) -> dict[str, Any]:
     q_from, q_to = plan.compare_from, plan.compare_to
     hr_from = _hr_ciks(filings, q_from)
@@ -397,7 +441,7 @@ def _exec_delta(
             compare_to=plan.compare_to,
             require_both=plan.require_both,
         )
-        return [r for r in holdings if _holding_ok(r, qplan, ciks)]
+        return [r for r in holdings if _holding_ok(r, qplan, ciks, cusips)]
 
     from_rows = slice_q(q_from)
     to_rows = slice_q(q_to)

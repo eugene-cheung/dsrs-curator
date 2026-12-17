@@ -1,5 +1,8 @@
 # Output Schema Specification
 
+Defines required Parquet columns, types, nullability, and row-preservation rules.
+This is the output contract; structural conformance does not establish value accuracy.
+
 Your pipeline must produce **two Parquet files**:
 
 | File | Grain | Expected rows |

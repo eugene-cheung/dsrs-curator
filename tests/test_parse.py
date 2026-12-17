@@ -1,3 +1,9 @@
+"""Test XML parsing and Parquet serialization with synthetic filing fixtures.
+
+Covers namespaces, notices, amendments, string identifiers, and duplicate rows.
+Checks preserved row order and identical bytes across repeated writes.
+"""
+
 from __future__ import annotations
 
 from datetime import date

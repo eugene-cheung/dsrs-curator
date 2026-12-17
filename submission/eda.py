@@ -1,7 +1,7 @@
-"""Chapter 2 · Interrogate.
+"""Inspect downloaded filing XML for structural and data-quality differences.
 
-Run against `output/filings/` (the XML Chapter 1 downloaded). Prints counts and
-example accessions, then a FINDINGS block built from those same counts.
+Reads output/filings/ and the reconciled roster; prints evidence and findings.
+Reports declared versus computed totals without modifying source documents.
 
 Schema map (every required column → source or derived)
 ======================================================

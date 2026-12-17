@@ -2,66 +2,66 @@
   "questions": [
     {
       "question": "Which manager held the largest Apple position in 2026 Q2?",
-      "calls": 0,
-      "prompt_tokens": 0,
-      "completion_tokens": 0,
-      "elapsed_seconds": 0.034
+      "calls": 1,
+      "prompt_tokens": 842,
+      "completion_tokens": 300,
+      "elapsed_seconds": 7.94
     },
     {
       "question": "Which manager added the most Nvidia shares between 2026 Q1 and 2026 Q2?",
-      "calls": 0,
-      "prompt_tokens": 0,
-      "completion_tokens": 0,
-      "elapsed_seconds": 0.0
+      "calls": 1,
+      "prompt_tokens": 850,
+      "completion_tokens": 371,
+      "elapsed_seconds": 9.497
     },
     {
       "question": "How many distinct issuers did Renaissance Technologies LLC report in 2026 Q2?",
-      "calls": 0,
-      "prompt_tokens": 0,
-      "completion_tokens": 0,
-      "elapsed_seconds": 0.0
+      "calls": 1,
+      "prompt_tokens": 845,
+      "completion_tokens": 123,
+      "elapsed_seconds": 3.756
     },
     {
       "question": "What was the total reported value of Citadel Advisors LLC's holdings in 2026 Q1?",
-      "calls": 0,
-      "prompt_tokens": 0,
-      "completion_tokens": 0,
-      "elapsed_seconds": 0.0
+      "calls": 1,
+      "prompt_tokens": 847,
+      "completion_tokens": 108,
+      "elapsed_seconds": 3.389
     },
     {
       "question": "Which managers in the roster filed a 13F-NT instead of a 13F-HR for 2026 Q2?",
-      "calls": 0,
-      "prompt_tokens": 0,
-      "completion_tokens": 0,
-      "elapsed_seconds": 0.0
+      "calls": 1,
+      "prompt_tokens": 857,
+      "completion_tokens": 82,
+      "elapsed_seconds": 2.787
     },
     {
       "question": "Did Pershing Square Capital Management report any Microsoft holdings directly in 2026 Q2?",
-      "calls": 0,
-      "prompt_tokens": 0,
-      "completion_tokens": 0,
-      "elapsed_seconds": 0.0
+      "calls": 1,
+      "prompt_tokens": 846,
+      "completion_tokens": 98,
+      "elapsed_seconds": 3.176
     },
     {
       "question": "Which manager reported the most call options in 2026 Q2?",
-      "calls": 0,
-      "prompt_tokens": 0,
-      "completion_tokens": 0,
-      "elapsed_seconds": 0.0
+      "calls": 1,
+      "prompt_tokens": 842,
+      "completion_tokens": 292,
+      "elapsed_seconds": 7.626
     },
     {
       "question": "What was Third Point LLC's largest position by value in 2026 Q1, and what was it?",
-      "calls": 0,
-      "prompt_tokens": 0,
-      "completion_tokens": 0,
-      "elapsed_seconds": 0.0
+      "calls": 1,
+      "prompt_tokens": 850,
+      "completion_tokens": 137,
+      "elapsed_seconds": 4.053
     },
     {
       "question": "Which manager held Tesla in both 2026 Q1 and 2026 Q2, and did the position grow or shrink?",
-      "calls": 0,
-      "prompt_tokens": 0,
-      "completion_tokens": 0,
-      "elapsed_seconds": 0.0
+      "calls": 1,
+      "prompt_tokens": 856,
+      "completion_tokens": 145,
+      "elapsed_seconds": 4.334
     },
     {
       "question": "What was the average portfolio value across all managers in 2026 Q3?",
@@ -72,8 +72,8 @@
     }
   ],
   "totals": {
-    "calls": 0,
-    "prompt_tokens": 0,
-    "completion_tokens": 0
+    "calls": 9,
+    "prompt_tokens": 7635,
+    "completion_tokens": 1656
   }
 }

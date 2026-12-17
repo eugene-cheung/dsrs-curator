@@ -1,7 +1,7 @@
-"""Namespace-safe 13F XML → filing and holding row dicts.
+"""Convert filing XML and API metadata into filing and holding dictionaries.
 
-Match on namespace URI + local name (lxml `{*}`), never on a prefix string.
-Do not dedupe or reorder information-table entries.
+Matches XML local names across namespaces and preserves information-table order.
+Notice filings produce one filing record and no holding records.
 """
 
 from __future__ import annotations

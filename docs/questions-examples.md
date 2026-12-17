@@ -1,5 +1,8 @@
 # Example questions
 
+Provides sample inputs for agent demonstrations and usage measurement.
+Includes an unsupported quarter; these examples are not the held-out evaluation set.
+
 Run `agents/answer.py` over these to produce `output/agent_usage.json` (see
 [04-serve.md](04-serve.md)). They are illustrative, not the held-out set — the ten
 questions used for grading are different from these, but drawn from the same kind of
